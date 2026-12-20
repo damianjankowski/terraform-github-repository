@@ -42,6 +42,11 @@ variable "topics" {
     condition     = alltrue([for t in var.topics : can(regex("^[a-z0-9][a-z0-9-]{0,49}$", t))])
     error_message = "Each topic must be lowercase, start with a letter or digit, and contain only letters, digits and '-' (max 50 characters)."
   }
+
+  validation {
+    condition     = length(var.topics) <= 20
+    error_message = "GitHub allows at most 20 topics per repository."
+  }
 }
 
 variable "features" {
@@ -171,10 +176,12 @@ variable "default_branch_protection" {
   description = <<-EOT
     Ruleset that protects the default branch. Null disables it.
     Private repositories on a free personal account cannot use rulesets; they need GitHub Pro.
-    - enforcement: 'active', 'evaluate' or 'disabled'.
+    - enforcement: 'active' or 'disabled' ('evaluate' needs GitHub Enterprise).
     - require_pull_request: block direct pushes; changes go through a pull request.
     - required_approving_review_count: approvals needed before merge (0 suits a solo owner).
-    - required_status_checks: names of CI checks that must pass.
+    - required_status_checks: CI checks that must pass. integration_id is the app that must report
+      the check; the default 15368 is GitHub Actions, so nobody else can satisfy the check.
+    - require_linear_history: needs squash or rebase merge in merge_settings.
     - require_signed_commits: reject commits without a verified signature.
     - admin_bypass: let repository admins merge a pull request that does not meet the rules. Direct pushes stay blocked.
   EOT
@@ -182,16 +189,28 @@ variable "default_branch_protection" {
     enforcement                     = optional(string, "active")
     require_pull_request            = optional(bool, true)
     required_approving_review_count = optional(number, 0)
-    required_status_checks          = optional(list(string), [])
-    require_linear_history          = optional(bool, true)
-    require_signed_commits          = optional(bool, false)
-    admin_bypass                    = optional(bool, true)
+    required_status_checks = optional(list(object({
+      context        = string
+      integration_id = optional(number, 15368)
+    })), [])
+    require_linear_history = optional(bool, true)
+    require_signed_commits = optional(bool, false)
+    admin_bypass           = optional(bool, true)
   })
   default = null
 
   validation {
-    condition     = var.default_branch_protection == null || contains(["active", "evaluate", "disabled"], try(var.default_branch_protection.enforcement, ""))
-    error_message = "default_branch_protection.enforcement must be 'active', 'evaluate' or 'disabled'."
+    condition     = var.default_branch_protection == null || contains(["active", "disabled"], try(var.default_branch_protection.enforcement, ""))
+    error_message = "default_branch_protection.enforcement must be 'active' or 'disabled'. 'evaluate' needs GitHub Enterprise."
+  }
+
+  validation {
+    condition = (
+      var.default_branch_protection == null ||
+      !try(var.default_branch_protection.require_linear_history, false) ||
+      var.merge_settings.allow_squash_merge || var.merge_settings.allow_rebase_merge
+    )
+    error_message = "require_linear_history needs merge_settings.allow_squash_merge or allow_rebase_merge."
   }
 
   validation {
@@ -201,7 +220,7 @@ variable "default_branch_protection" {
 }
 
 variable "release_tag_protection" {
-  description = "Ruleset that blocks deleting or moving release tags. Null disables it. Patterns match tag names, for example 'v*'."
+  description = "Ruleset that blocks deleting or moving release tags. Null disables it. Patterns match tag names, for example 'v*'. enforcement: 'active' or 'disabled'."
   type = object({
     enforcement = optional(string, "active")
     patterns    = optional(list(string), ["v*"])
@@ -209,8 +228,8 @@ variable "release_tag_protection" {
   default = null
 
   validation {
-    condition     = var.release_tag_protection == null || contains(["active", "evaluate", "disabled"], try(var.release_tag_protection.enforcement, ""))
-    error_message = "release_tag_protection.enforcement must be 'active', 'evaluate' or 'disabled'."
+    condition     = var.release_tag_protection == null || contains(["active", "disabled"], try(var.release_tag_protection.enforcement, ""))
+    error_message = "release_tag_protection.enforcement must be 'active' or 'disabled'. 'evaluate' needs GitHub Enterprise."
   }
 }
 
@@ -229,7 +248,8 @@ variable "dependabot_security_updates" {
 variable "actions" {
   description = <<-EOT
     GitHub Actions settings.
-    - sha_pinning_required: actions and reusable workflows must be pinned to a full commit SHA.
+    - sha_pinning_required: actions must be pinned to a full commit SHA. Provider 6.13 does not send
+      'false', so setting it to false cannot turn off a requirement that is already on; turn it off on GitHub.
     - default_workflow_permissions: default GITHUB_TOKEN permissions, 'read' or 'write'.
     - can_approve_pull_request_reviews: let workflows approve pull requests.
   EOT

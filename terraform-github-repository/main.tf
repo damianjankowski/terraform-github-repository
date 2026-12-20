@@ -131,7 +131,8 @@ resource "github_repository_ruleset" "default_branch" {
           for_each = var.default_branch_protection.required_status_checks
 
           content {
-            context = required_check.value
+            context        = required_check.value.context
+            integration_id = required_check.value.integration_id
           }
         }
       }

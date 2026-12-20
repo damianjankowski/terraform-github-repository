@@ -16,6 +16,7 @@ Manages one GitHub repository with secure defaults:
 - `auto_init`, `gitignore_template`, `license_template` and `template` apply only when the repository is created. Changes to them later are ignored.
 - Set `default_branch = null` for an empty repository: the branch must exist before it can be set as default.
 - Changing `fork` recreates the repository.
+- To archive a repository, first remove its rulesets and other settings in one apply, then set `archived = true` in a second apply: GitHub rejects most writes to an archived repository.
 
 ## Tests
 

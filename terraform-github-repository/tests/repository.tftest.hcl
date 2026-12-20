@@ -74,7 +74,10 @@ run "branch_protection_with_status_checks" {
 
   variables {
     default_branch_protection = {
-      required_status_checks = ["validate", "test"]
+      required_status_checks = [
+        { context = "validate" },
+        { context = "external", integration_id = 1 },
+      ]
     }
   }
 
@@ -86,6 +89,14 @@ run "branch_protection_with_status_checks" {
   assert {
     condition     = length(github_repository_ruleset.default_branch[0].rules[0].required_status_checks[0].required_check) == 2
     error_message = "Ruleset must require both status checks."
+  }
+
+  assert {
+    condition = (
+      one([for c in github_repository_ruleset.default_branch[0].rules[0].required_status_checks[0].required_check : c.integration_id if c.context == "validate"]) == 15368 &&
+      one([for c in github_repository_ruleset.default_branch[0].rules[0].required_status_checks[0].required_check : c.integration_id if c.context == "external"]) == 1
+    )
+    error_message = "Checks must default to the GitHub Actions app (15368) and keep an explicit integration_id."
   }
 
   assert {
@@ -170,6 +181,58 @@ run "rejects_uppercase_topic" {
 
   variables {
     topics = ["Terraform"]
+  }
+
+  expect_failures = [var.topics]
+}
+
+run "rejects_evaluate_enforcement" {
+  command = plan
+
+  variables {
+    default_branch_protection = { enforcement = "evaluate" }
+    release_tag_protection    = { enforcement = "evaluate" }
+  }
+
+  expect_failures = [var.default_branch_protection, var.release_tag_protection]
+}
+
+run "rejects_linear_history_with_merge_commits_only" {
+  command = plan
+
+  variables {
+    merge_settings = {
+      allow_merge_commit = true
+      allow_squash_merge = false
+    }
+    default_branch_protection = {}
+  }
+
+  expect_failures = [var.default_branch_protection]
+}
+
+run "allows_merge_commits_without_linear_history" {
+  command = plan
+
+  variables {
+    merge_settings = {
+      allow_merge_commit = true
+      allow_squash_merge = false
+    }
+    default_branch_protection = { require_linear_history = false }
+  }
+
+  assert {
+    condition     = !github_repository_ruleset.default_branch[0].rules[0].required_linear_history
+    error_message = "Linear history must be off when requested."
+  }
+}
+
+run "rejects_more_than_20_topics" {
+  command = plan
+
+  variables {
+    topics = [for i in range(21) : "topic-${i}"]
   }
 
   expect_failures = [var.topics]
