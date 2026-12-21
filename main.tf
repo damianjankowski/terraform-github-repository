@@ -3,6 +3,7 @@ locals {
 }
 
 resource "github_repository" "this" {
+  #checkov:skip=CKV_GIT_3:Alerts are set by github_repository_vulnerability_alerts; the vulnerability_alerts argument is deprecated.
   name         = var.name
   description  = var.description
   homepage_url = var.homepage_url
@@ -131,7 +132,8 @@ resource "github_repository_ruleset" "default_branch" {
           for_each = var.default_branch_protection.required_status_checks
 
           content {
-            context = required_check.value
+            context        = required_check.value.context
+            integration_id = required_check.value.integration_id
           }
         }
       }
