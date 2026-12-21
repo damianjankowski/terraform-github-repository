@@ -61,14 +61,11 @@ jobs:
           version: 2026.12.8
           install_args: terraform
 
-      - name: Test every module
-        run: |
-          for dir in terraform-*/; do
-            echo "::group::$dir"
-            terraform -chdir="$dir" init -backend=false -input=false
-            terraform -chdir="$dir" test
-            echo "::endgroup::"
-          done
+      - name: Init
+        run: terraform init -backend=false -input=false
+
+      - name: Test
+        run: terraform test
 
   # Single required check for the ruleset, so matrix changes do not break it.
   ci:
